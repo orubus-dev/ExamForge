@@ -19,8 +19,7 @@ export function parseQuestionsFromText(text: string): QuestionDraft[] {
   const optStart = /^\s*\(?\s*([A-Fa-f])\s*[).\]:]\s*(.*)$/;
   const ansLine = /^\s*(?:ans(?:wer)?|correct(?:\s*answer)?|key)\s*[:.)\-]\s*(.+)$/i;
   const explLine = /^\s*(?:explanation|why|rationale|note)\s*[:.)\-]\s*(.*)$/i;
-  const ptsIn = /(\d{1,2})\s*(?:pts?|points?|marks?)\b/i;
-  const tfWords = /^(true|false)\b/i;
+  const ptsIn = /(?:\(\s*)?\b(\d{1,3})\s*(?:pts?|points?|marks?)\b(?:\s*\))?/i;
 
   const drafts: QuestionDraft[] = [];
   let cur: QuestionDraft | null = null;
@@ -105,7 +104,7 @@ function applyAnswer(d: QuestionDraft, raw: string): void {
   const letters = val.toUpperCase().match(/\b[A-F]\b/g);
   if (letters && letters.length > 0 && d.options.length > 0) {
     d.correct = Array.from(new Set(letters));
-    d.type = letters.length > 1 ? "multi" : "mcq";
+    d.type = d.correct.length > 1 ? "multi" : "mcq";
     return;
   }
   // Free-text answer
@@ -113,16 +112,19 @@ function applyAnswer(d: QuestionDraft, raw: string): void {
 }
 
 function finishDraft(d: QuestionDraft): void {
-  // Detect True/False option pairs
-  if (d.options.length === 2) {
-    const texts = d.options.map((o) => o.text.toLowerCase());
-    if (texts[0].startsWith("true") && texts[1].startsWith("false")) {
+  // The runner submits literal "true"/"false", never a choice letter.
+  if (d.type === "truefalse") return;
+  if (d.options.length === 2 && d.correct.length === 1) {
+    const labels = d.options.map((o) => o.text.trim().toLowerCase().replace(/\.$/, ""));
+    const selected = d.options.findIndex((o) => o.key === d.correct[0]);
+    if (selected !== -1 && labels.includes("true") && labels.includes("false")) {
       d.type = "truefalse";
-      if (d.correct.length === 0) d.correct = ["true"];
+      d.correct = [labels[selected]];
+      d.options = [];
       return;
     }
   }
-  if (d.options.length === 0 && d.type !== "truefalse") {
+  if (d.options.length === 0) {
     d.type = "short";
     return;
   }
